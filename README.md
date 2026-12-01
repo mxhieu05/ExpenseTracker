@@ -1,6 +1,6 @@
 # ExpenseTracker
 
-A compact, zero-dependency C++17 Windows console Expense Tracker application with persistent single-line CSV storage and VND currency formatting.
+ExpenseTracker is a C++17 command-line application for recording and summarizing expenses in Vietnamese đồng (VND). It stores expenses in a local CSV file and uses only the C++ standard library.
 
 ## Features
 
@@ -23,7 +23,8 @@ ExpenseTracker/
 ├── .gitignore
 ├── CMakeLists.txt
 ├── README.md
-├── data/                # Runtime CSV files (excluded by .gitignore)
+├── data/
+│   └── .gitkeep         # Runtime CSV files are ignored
 ├── include/
 │   ├── ConsoleUI.h
 │   ├── CsvStorage.h
@@ -39,43 +40,32 @@ ExpenseTracker/
     └── ExpenseTrackerTests.cpp
 ```
 
-## Prerequisites
+## Build and run on Windows
 
-- Windows (or any platform with a C++17 toolchain)
-- CMake 3.16 or newer to build. The `ctest --test-dir` commands below require CMake 3.20 or newer.
-- C++17 compiler (Visual Studio / MSVC 2019+, Clang, or GCC)
+Install Visual Studio with the Desktop development with C++ workload and a C++17-capable MSVC toolset. The project requires CMake 3.16 or newer. Use a CMake version that supports your installed Visual Studio generator.
 
-## Build, Run, and Test
-
-Configure and build using CMake from the project root directory:
-
-### Visual Studio (Multi-Config Generator)
+From the repository root in PowerShell, configure and build an x64 Release binary with the Visual Studio generator:
 
 ```powershell
-cmake -S . -B build
+cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-Run the test suite:
+Run the test suite from the build directory:
 
 ```powershell
-ctest --test-dir build -C Release --output-on-failure
+Push-Location build
+ctest -C Release --output-on-failure
+Pop-Location
 ```
 
-Run the application (uses `data/expenses.csv` by default):
+From the repository root, start the application:
 
 ```powershell
 .\build\Release\ExpenseTracker.exe
 ```
 
-### Single-Config Generator (e.g., Ninja / MinGW)
-
-```powershell
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-ctest --test-dir build --output-on-failure
-.\build\ExpenseTracker.exe
-```
+The default CSV path, `data/expenses.csv`, is relative to the working directory. The file is created on the first successful save. Pass a different path to work with a separate CSV.
 
 ### Command-Line Options
 
@@ -95,12 +85,12 @@ id,description,amount,category
 2,Grab ride,45000,Transportation
 ```
 
-- `id`: Positive unique integer (`int`), assigned monotonically.
+- `id`: Positive unique integer (`int`). IDs increase within a session. On startup the next ID is based on the highest ID still present in the CSV.
 - `description`: Non-empty single-line text (quoted automatically when containing commas or quotes).
 - `amount`: Positive whole number in VND (`int64_t`).
 - `category`: Non-empty single-line category name.
 
-The reader works one physical line at a time. Quoted fields may contain commas and doubled quotes, but may not span multiple lines. The writer uses LF line endings.
+Each record occupies one physical line. Quoted fields can contain commas and doubled quotes. The writer uses LF line endings.
 
 ## Interactive Menu Walkthrough
 
