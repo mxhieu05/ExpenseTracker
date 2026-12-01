@@ -1,0 +1,62 @@
+# Build outputs & compiled binaries
+build/
+out/
+cmake-build-*/
+*.exe
+*.dll
+*.lib
+*.a
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.idb
+
+# CMake & CTest generated artifacts
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+DartConfiguration.tcl
+Testing/
+install_manifest.txt
+compile_commands.json
+
+# Temporary & verification files
+*.tmp
+*.bak
+*.log
+*.swp
+*.swo
+*~
+test_sandbox_tmp/
+
+# Visual Studio & IDE artifacts
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.user
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.ipch
+.clangd/
+.cache/
+
+# OS artifacts
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Personal expense data (keep empty data directory placeholder)
+data/*
+!data/.gitkeep
+*.csv

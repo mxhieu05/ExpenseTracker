@@ -1,2 +1,108 @@
 # ExpenseTracker
-A lightweight C++17 console application for personal expense tracking.
+
+A compact, zero-dependency C++17 Windows console Expense Tracker application with persistent RFC 4180 CSV storage and VND currency formatting.
+
+## Features
+
+- **Add Expense**: Validates non-empty single-line descriptions, positive integer VND amounts (`std::int64_t`), and numbered categories (`1`–`6`: `Food`, `Transportation`, `Education`, `Entertainment`, `Bills`, `Other`).
+- **View Expenses**: Renders an aligned console table with ID, Category, formatted Amount (VND), and Description.
+- **Calculate Total**: Displays total spending formatted with thousands separators (`e.g., 50,000 VND`) and overflow protection.
+- **Category Summary**: Displays counts and subtotals for all 6 default categories (plus any extra custom categories loaded from CSV) along with a Grand Total row.
+- **Delete Expense**: Removes a transaction by positive integer ID with immediate atomic CSV persistence and rollback if saving fails.
+- **Resilient CSV Storage**:
+  - Supports Windows `CRLF` line endings, optional `UTF-8` BOM, optional case-insensitive header row, and RFC 4180 quoted fields (commas and escaped `""` quotes).
+  - Reports and skips malformed rows without crashing.
+  - Saves atomically via a `.tmp` staging file (flushed and closed before rename).
+
+## Project Structure
+
+```text
+ExpenseTracker/
+├── .gitignore
+├── CMakeLists.txt
+├── README.md
+├── data/                # Runtime CSV files (excluded by .gitignore)
+├── include/
+│   ├── ConsoleUI.h
+│   ├── CsvStorage.h
+│   ├── Expense.h
+│   └── ExpenseManager.h
+├── src/
+│   ├── ConsoleUI.cpp
+│   ├── CsvStorage.cpp
+│   ├── Expense.cpp
+│   ├── ExpenseManager.cpp
+│   └── main.cpp
+└── tests/
+    └── ExpenseTrackerTests.cpp
+```
+
+## Prerequisites
+
+- Windows (or any platform with a C++17 toolchain)
+- CMake 3.16 or newer to build. The `ctest --test-dir` commands below require CMake 3.20 or newer.
+- C++17 compiler (Visual Studio / MSVC 2019+, Clang, or GCC)
+
+## Build, Run, and Test
+
+Configure and build using CMake from the project root directory:
+
+### Visual Studio (Multi-Config Generator)
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+```
+
+Run the test suite:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Run the application (uses `data/expenses.csv` by default):
+
+```powershell
+.\build\Release\ExpenseTracker.exe
+```
+
+### Single-Config Generator (e.g., Ninja / MinGW)
+
+```powershell
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+.\build\ExpenseTracker.exe
+```
+
+### Command-Line Options
+
+```text
+Usage: ExpenseTracker [csv_file_path]
+  csv_file_path  Optional path to the CSV expense file (default: data/expenses.csv)
+  -h, --help     Show this help message and exit
+```
+
+## CSV File Format
+
+By default, records are stored in `data/expenses.csv` using the following columns:
+
+```csv
+id,description,amount,category
+1,"Lunch, Pho & Tea",65000,Food
+2,Grab ride,45000,Transportation
+```
+
+- `id`: Positive unique integer (`int`), assigned monotonically.
+- `description`: Non-empty single-line text (quoted automatically when containing commas or quotes).
+- `amount`: Positive whole number in VND (`int64_t`).
+- `category`: Non-empty single-line category name.
+
+## Interactive Menu Walkthrough
+
+1. **Add Expense**: Enter a non-empty description, a positive integer VND amount, and choose a category (`1`–`6`). Invalid entries re-prompt cleanly.
+2. **View Expenses**: Prints all recorded expenses in an aligned table or notifies you if no expenses exist.
+3. **Calculate Total**: Prints total spending in VND and the total number of transactions.
+4. **Category Summary**: Prints per-category transaction counts and VND totals, plus a Grand Total.
+5. **Delete Expense**: Prompts for a positive transaction ID (re-prompting on invalid numeric format) and removes the matching entry, or reports an error if the ID does not exist.
+6. **Exit**: Exits the application cleanly (EOF on standard input also terminates cleanly).
