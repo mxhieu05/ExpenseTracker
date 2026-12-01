@@ -48,6 +48,7 @@ private:
     std::vector<Expense> expenses_;
     CsvStorage storage_;
     int nextId_ = 1;
+    bool readOnly_ = false;
 };
 
 } // namespace expense_tracker

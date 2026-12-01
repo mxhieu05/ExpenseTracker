@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -374,7 +375,7 @@ void testMalformedCsvAndErrorPaths(const std::filesystem::path& sandboxDir) {
     requireTrue(!saveErr.empty(), "directory save error message");
 
     // 2b. Non-existent path ending with trailing slash must be rejected without creating a directory
-    const std::filesystem::path trailingSlashPath = sandboxDir / "trailing_dir\\";
+    const std::filesystem::path trailingSlashPath = sandboxDir / "trailing_dir/";
     CsvStorage trailingStorage(trailingSlashPath);
     const LoadResult trailingLoad = trailingStorage.load();
     requireTrue(!trailingLoad.success, "trailing slash load fails");
@@ -474,6 +475,88 @@ void testConsoleUIEndToEnd(const std::filesystem::path& sandboxDir) {
     }
 }
 
+std::string readBinaryFile(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    requireTrue(in.is_open(), "open fixture for byte comparison");
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+void testPartialLoadPreservesFile(const std::filesystem::path& sandboxDir) {
+    const auto csv = sandboxDir / "partial.csv";
+    const std::string original = "id,description,amount,category\r\n"
+        "1,Kept first,15000,Food\r\n"
+        "2,Rejected amount,invalid,Other\r\n"
+        "3,Kept second,25000,Bills\r\n";
+    writeBinaryFile(csv, original);
+
+    ExpenseManager manager(csv);
+    const auto result = manager.loadFromStorage();
+    requireTrue(result.success, "partially recovered file can be read");
+    requireEqual(result.skippedRows, std::size_t{1}, "rejected row count");
+    requireEqual(manager.count(), std::size_t{2}, "both valid rows retained");
+
+    requireThrows<std::runtime_error>(
+        [&] { manager.addExpense("Blocked add", 5000, "Other"); }, "add rejected after partial load");
+    requireEqual(readBinaryFile(csv), original, "blocked add preserved CSV bytes");
+    std::string error;
+    requireTrue(!manager.deleteExpense(1, error), "delete rejected after partial load");
+    requireEqual(readBinaryFile(csv), original, "blocked delete preserved CSV bytes");
+    requireTrue(!manager.saveToStorage(error), "direct save rejected after partial load");
+    requireEqual(readBinaryFile(csv), original, "blocked save preserved CSV bytes");
+
+    std::istringstream input("2\n1\n5\n6\n");
+    std::ostringstream output;
+    ConsoleUI ui(manager, input, output);
+    requireTrue(ui.run(), "partially recovered file is viewable in CLI");
+    const auto shown = output.str();
+    requireTrue(shown.find("will not be overwritten") != std::string::npos, "preservation warning shown");
+    requireTrue(shown.find("Kept first") != std::string::npos &&
+                shown.find("Kept second") != std::string::npos, "both records displayed");
+    requireTrue(shown.find("Enter description:") == std::string::npos &&
+                shown.find("Enter transaction ID") == std::string::npos, "writes blocked before prompting");
+    requireEqual(readBinaryFile(csv), original, "CLI left CSV unchanged");
+
+    const std::string allRejected = "id,description,amount,category\n1,Rejected,invalid,Other\n";
+    writeBinaryFile(csv, allRejected);
+    requireTrue(manager.loadFromStorage().success && manager.empty(), "all-rejected file stays viewable");
+    requireThrows<std::runtime_error>(
+        [&] { manager.addExpense("Blocked first add", 5000, "Other"); },
+        "first add rejected when all rows were malformed");
+    requireEqual(readBinaryFile(csv), allRejected, "all-rejected CSV preserved");
+
+    writeBinaryFile(csv, "id,description,amount,category\n1,Repaired,15000,Food\n");
+    requireTrue(manager.loadFromStorage().success, "complete reload succeeds");
+    requireEqual(manager.addExpense("After repair", 7000, "Other").id(), 2,
+                 "complete reload permits writes with next ID");
+    requireTrue(readBinaryFile(csv).find("After repair") != std::string::npos, "valid CSV stays writable");
+}
+
+void testFailedSavePreservesManager(const std::filesystem::path& sandboxDir) {
+    const auto csv = sandboxDir / "save_failure.csv";
+    const auto saved = sandboxDir / "save_failure_original.csv";
+    const std::string original = "id,description,amount,category\n1,Original,15000,Food\n";
+    writeBinaryFile(csv, original);
+    ExpenseManager manager(csv);
+    requireTrue(manager.loadFromStorage().success, "load before forcing save failure");
+    const auto before = manager.getAllExpenses();
+    const auto address = reinterpret_cast<std::uintptr_t>(manager.getAllExpenses().data());
+
+    std::filesystem::rename(csv, saved);
+    std::filesystem::create_directory(csv);
+    requireThrows<std::runtime_error>(
+        [&] { manager.addExpense("Failed add", 1000, "Other"); }, "add reports save failure");
+    requireTrue(manager.getAllExpenses() == before, "failed add preserves records");
+    requireEqual(reinterpret_cast<std::uintptr_t>(manager.getAllExpenses().data()), address,
+                 "failed add preserves existing references");
+    std::string error;
+    requireTrue(!manager.deleteExpense(1, error), "delete reports save failure");
+    requireTrue(manager.getAllExpenses() == before, "failed delete preserves records");
+    requireEqual(readBinaryFile(saved), original, "fixture original bytes preserved");
+    requireTrue(std::filesystem::remove(csv), "remove empty destination blocker");
+    std::filesystem::rename(saved, csv);
+    requireEqual(manager.addExpense("Retry", 1000, "Other").id(), 2, "failed add does not advance ID");
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -513,7 +596,9 @@ int main() {
         {"ManagerOperations", testManagerOperations},
         {"PersistenceAcrossRestarts", testPersistenceAcrossRestarts},
         {"MalformedCsvAndErrorPaths", testMalformedCsvAndErrorPaths},
-        {"ConsoleUIEndToEnd", testConsoleUIEndToEnd}
+        {"ConsoleUIEndToEnd", testConsoleUIEndToEnd},
+        {"PartialLoadPreservesFile", testPartialLoadPreservesFile},
+        {"FailedSavePreservesManager", testFailedSavePreservesManager}
     };
 
     for (const auto& test : fsTests) {
@@ -531,6 +616,6 @@ int main() {
         return 1;
     }
 
-    std::cout << "All 7 test suites passed.\n";
+    std::cout << "All 9 test suites passed.\n";
     return 0;
 }

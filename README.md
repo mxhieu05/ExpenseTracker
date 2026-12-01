@@ -1,6 +1,6 @@
 # ExpenseTracker
 
-A compact, zero-dependency C++17 Windows console Expense Tracker application with persistent RFC 4180 CSV storage and VND currency formatting.
+A compact, zero-dependency C++17 Windows console Expense Tracker application with persistent single-line CSV storage and VND currency formatting.
 
 ## Features
 
@@ -8,11 +8,13 @@ A compact, zero-dependency C++17 Windows console Expense Tracker application wit
 - **View Expenses**: Renders an aligned console table with ID, Category, formatted Amount (VND), and Description.
 - **Calculate Total**: Displays total spending formatted with thousands separators (`e.g., 50,000 VND`) and overflow protection.
 - **Category Summary**: Displays counts and subtotals for all 6 default categories (plus any extra custom categories loaded from CSV) along with a Grand Total row.
-- **Delete Expense**: Removes a transaction by positive integer ID with immediate atomic CSV persistence and rollback if saving fails.
+- **Delete Expense**: Removes a transaction by positive integer ID and saves immediately. The in-memory change takes effect after the save succeeds.
 - **Resilient CSV Storage**:
-  - Supports Windows `CRLF` line endings, optional `UTF-8` BOM, optional case-insensitive header row, and RFC 4180 quoted fields (commas and escaped `""` quotes).
-  - Reports and skips malformed rows without crashing.
-  - Saves atomically via a `.tmp` staging file (flushed and closed before rename).
+  - Supports Windows `CRLF` line endings, optional `UTF-8` BOM, optional case-insensitive header row, and quoted commas and doubled quotes in single-line fields.
+  - Opens files with malformed rows in read-only mode. Valid records remain visible and the original CSV is preserved.
+  - Writes through a sibling `.tmp` staging file that is flushed and closed before replacement.
+
+Use one running instance per CSV file. Concurrent instances share a staging path and can overwrite each other's changes.
 
 ## Project Structure
 
@@ -97,6 +99,8 @@ id,description,amount,category
 - `description`: Non-empty single-line text (quoted automatically when containing commas or quotes).
 - `amount`: Positive whole number in VND (`int64_t`).
 - `category`: Non-empty single-line category name.
+
+The reader works one physical line at a time. Quoted fields may contain commas and doubled quotes, but may not span multiple lines. The writer uses LF line endings.
 
 ## Interactive Menu Walkthrough
 

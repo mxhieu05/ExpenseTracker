@@ -16,6 +16,8 @@ struct LoadResult {
     std::size_t skippedRows = 0;
     std::vector<std::string> warnings;
     std::string errorMessage;
+
+    bool isPartial() const noexcept { return success && skippedRows != 0; }
 };
 
 class CsvStorage {

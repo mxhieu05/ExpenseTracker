@@ -12,6 +12,8 @@ namespace expense_tracker {
 
 namespace {
 
+constexpr char readOnlyMessage[] = "Storage is read-only because CSV loading was incomplete.";
+
 std::int64_t addAmountsChecked(std::int64_t lhs, std::int64_t rhs) {
     if (rhs > 0 && lhs > std::numeric_limits<std::int64_t>::max() - rhs) {
         throw std::overflow_error("Expense total exceeds 64-bit integer limit.");
@@ -25,6 +27,7 @@ ExpenseManager::ExpenseManager(std::filesystem::path storagePath)
     : storage_(std::move(storagePath)) {}
 
 LoadResult ExpenseManager::loadFromStorage() {
+    readOnly_ = true;
     LoadResult result = storage_.load();
     if (!result.success) {
         return result;
@@ -44,10 +47,15 @@ LoadResult ExpenseManager::loadFromStorage() {
         nextId_ = maxId + 1;
     }
 
+    readOnly_ = result.isPartial();
     return result;
 }
 
 bool ExpenseManager::saveToStorage(std::string& errorMessage) const {
+    if (readOnly_) {
+        errorMessage = readOnlyMessage;
+        return false;
+    }
     return storage_.save(expenses_, errorMessage);
 }
 
@@ -55,18 +63,21 @@ const Expense& ExpenseManager::addExpense(
     const std::string& description,
     std::int64_t amount,
     const std::string& category) {
+    if (readOnly_) {
+        throw std::runtime_error(readOnlyMessage);
+    }
     if (nextId_ <= 0) {
         throw std::overflow_error("Maximum expense ID limit reached.");
     }
 
-    Expense created(nextId_, description, amount, category);
-    expenses_.push_back(std::move(created));
+    auto candidate = expenses_;
+    candidate.emplace_back(nextId_, description, amount, category);
 
     std::string errorMessage;
-    if (!storage_.save(expenses_, errorMessage)) {
-        expenses_.pop_back();
+    if (!storage_.save(candidate, errorMessage)) {
         throw std::runtime_error(errorMessage);
     }
+    expenses_.swap(candidate);
 
     if (nextId_ == std::numeric_limits<int>::max()) {
         nextId_ = 0;
@@ -79,6 +90,10 @@ const Expense& ExpenseManager::addExpense(
 
 bool ExpenseManager::deleteExpense(int id, std::string& errorMessage) {
     errorMessage.clear();
+    if (readOnly_) {
+        errorMessage = readOnlyMessage;
+        return false;
+    }
 
     if (id <= 0) {
         errorMessage = "Transaction ID must be a positive integer.";
@@ -96,14 +111,12 @@ bool ExpenseManager::deleteExpense(int id, std::string& errorMessage) {
     }
 
     const std::ptrdiff_t originalIndex = std::distance(expenses_.begin(), it);
-    Expense removed = std::move(*it);
-    expenses_.erase(it);
-
-    if (!storage_.save(expenses_, errorMessage)) {
-        expenses_.insert(expenses_.begin() + originalIndex, std::move(removed));
+    auto candidate = expenses_;
+    candidate.erase(candidate.begin() + originalIndex);
+    if (!storage_.save(candidate, errorMessage)) {
         return false;
     }
-
+    expenses_.swap(candidate);
     return true;
 }
 

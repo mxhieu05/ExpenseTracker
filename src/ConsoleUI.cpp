@@ -51,6 +51,11 @@ bool ConsoleUI::run() {
             continue;
         }
 
+        if (loadResult.isPartial() && (choice == 1 || choice == 5)) {
+            out_ << "Changes are unavailable while storage is read-only.\n";
+            continue;
+        }
+
         switch (choice) {
             case 1:
                 if (!handleAddExpense()) {
@@ -108,7 +113,9 @@ void ConsoleUI::printStartupStatus(const LoadResult& loadResult) {
     out_ << "Loaded " << loadResult.expenses.size() << " expense(s) from \""
          << manager_.storagePath().string() << "\".\n";
 
-    if (loadResult.skippedRows > 0) {
+    if (loadResult.isPartial()) {
+        out_ << "Storage is read-only because CSV rows were rejected. "
+                "The original file will not be overwritten.\n";
         out_ << "Warning: Skipped " << loadResult.skippedRows << " malformed row(s):\n";
         for (const std::string& warning : loadResult.warnings) {
             out_ << "  - " << warning << '\n';
